@@ -129,7 +129,7 @@ int main (void) {
 
         /* Periodic serial log (every 1000 ms, or immediately upon state change) */
         uint32_t now = k_uptime_get_32 ();
-        if ((now - last_log_time) >= 1000) {
+        if ((now - last_log_time) >= 100) {
             last_log_time = now;
 
             const char* pump_str = current_pump_state ? "ON" : "OFF";
@@ -168,7 +168,7 @@ int main (void) {
         }
 
         /* Wait up to 1000 ms, or wake immediately if button toggles pump */
-        k_sem_take (&refresh_sem, K_MSEC (1000));
+        k_sem_take (&refresh_sem, K_MSEC (100));
     }
 
     return 0;
