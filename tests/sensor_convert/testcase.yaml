@@ -1,0 +1,7 @@
+tests:
+  app.sensor_convert:
+    tags:
+      - sensor
+      - unit
+    platform_allow:
+      - native_sim

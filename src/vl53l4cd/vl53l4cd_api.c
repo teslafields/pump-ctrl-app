@@ -15,9 +15,7 @@
  * @brief Functions implementation
  */
 
-#include <string.h>
 #include <math.h>
-#include <zephyr/sys/printk.h>
 #include "vl53l4cd_api.h"
 
 static const uint8_t VL53L4CD_DEFAULT_CONFIGURATION[] = {

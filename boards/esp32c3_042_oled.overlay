@@ -19,12 +19,10 @@
 		};
 	};
 
-	pump_control {
-		compatible = "gpio-leds";
-		pump_gate: pump_gate_0 {
-			label = "Pump MOSFET Gate";
-			gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
-		};
+	pump_gate: pump_gate {
+		compatible = "app,pump-gate";
+		label = "Pump MOSFET Gate";
+		gpios = <&gpio0 3 GPIO_ACTIVE_HIGH>;
 	};
 };
 

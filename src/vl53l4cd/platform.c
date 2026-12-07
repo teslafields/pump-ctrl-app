@@ -102,12 +102,11 @@ uint8_t VL53L4CD_RdDWord(Dev_t dev, uint16_t reg, uint32_t *val)
 uint8_t VL53L4CD_WaitMs(Dev_t dev, uint32_t TimeMs)
 {
     ARG_UNUSED(dev);
-    if (TimeMs == 0) {
-        return 0;
-    }
-    if (TimeMs < 10) {
-        k_busy_wait(TimeMs * 1000);
-    } else {
+    if (TimeMs) {
+        /* Sleep (yielding the CPU) rather than busy-waiting. The ST driver's
+         * internal boot polling calls this with 1 ms; k_msleep rounds that up
+         * to a tick but keeps the main thread from spinning for seconds while
+         * a slow or absent sensor boots. */
         k_msleep(TimeMs);
     }
     return 0;

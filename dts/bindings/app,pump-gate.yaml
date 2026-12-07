@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Application-controlled pump MOSFET gate.
+
+  A plain controllable GPIO output owned by the application. Using a dedicated
+  compatible (rather than "gpio-leds") avoids the LED GPIO driver binding to and
+  taking over the pin if LED support is ever enabled.
+
+compatible: "app,pump-gate"
+
+include: base.yaml
+
+properties:
+  gpios:
+    type: phandle-array
+    required: true
+  label:
+    type: string

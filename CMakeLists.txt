@@ -13,6 +13,7 @@ target_sources(app PRIVATE
     src/main.c
     src/ui.c
     src/sensor.c
+    src/sensor_convert.c
     src/pump.c
     src/vl53l4cd/platform.c
     src/vl53l4cd/vl53l4cd_api.c

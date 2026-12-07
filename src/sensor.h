@@ -15,7 +15,8 @@
  * @brief Environmental measurement data from SHT3x
  */
 struct env_reading {
-    int32_t temp_c_int; /* Degrees Celsius integer part */
+    bool    temp_neg;   /* True if temperature is below 0 °C */
+    int32_t temp_c_int; /* Degrees Celsius integer part (absolute value) */
     int32_t temp_c_dec; /* Degrees Celsius decimal tenths (0-9) */
     int32_t hum_int;    /* Relative Humidity integer % */
     int32_t hum_dec;    /* Relative Humidity decimal tenths (0-9) */

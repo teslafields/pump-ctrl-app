@@ -14,6 +14,10 @@ LOG_MODULE_REGISTER (pump, LOG_LEVEL_INF);
 #define SW0_NODE DT_ALIAS (sw0)
 #define PUMP_NODE DT_ALIAS (pump_gate)
 
+/* Fail-safe: the pump is forced OFF after this long, even if nothing else
+ * stops it. Tune to the tank/flow of the real rig. */
+#define PUMP_MAX_RUN_MS (10 * 1000)
+
 #if !DT_NODE_HAS_STATUS_OKAY(SW0_NODE)
 #error "Devicetree alias sw0 is not defined or not okay!"
 #endif
@@ -27,10 +31,17 @@ static const struct gpio_dt_spec pump_spec = GPIO_DT_SPEC_GET (PUMP_NODE, gpios)
 
 static struct gpio_callback button_cb_data;
 static struct k_work_delayable debounce_work;
+static struct k_work_delayable pump_timeout_work;
 static pump_state_cb_t state_change_cb;
 
 static bool pump_active            = false;
 static int64_t last_toggle_time_ms = 0;
+
+static void pump_timeout_handler (struct k_work* work) {
+    ARG_UNUSED (work);
+    LOG_WRN ("Pump maximum run time (%d ms) reached - forcing OFF", PUMP_MAX_RUN_MS);
+    pump_set_state (false);
+}
 
 static void debounce_work_handler (struct k_work* work) {
     /* Verify button is logically active (pressed) */
@@ -90,6 +101,7 @@ int pump_init (pump_state_cb_t cb) {
     }
 
     k_work_init_delayable (&debounce_work, debounce_work_handler);
+    k_work_init_delayable (&pump_timeout_work, pump_timeout_handler);
 
     gpio_init_callback (&button_cb_data, button_pressed_isr, BIT (button_spec.pin));
     ret = gpio_add_callback (button_spec.port, &button_cb_data);
@@ -113,6 +125,14 @@ int pump_set_state (bool on) {
     }
 
     pump_active = on;
+
+    /* Arm / disarm the fail-safe auto-off timer */
+    if (on) {
+        k_work_reschedule (&pump_timeout_work, K_MSEC (PUMP_MAX_RUN_MS));
+    } else {
+        k_work_cancel_delayable (&pump_timeout_work);
+    }
+
     LOG_INF (">>> Pump State Changed: %s (GPIO %d = %s) <<<", on ? "ON" : "OFF",
     pump_spec.pin, on ? "HIGH" : "LOW");
 

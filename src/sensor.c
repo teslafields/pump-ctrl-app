@@ -14,15 +14,21 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
+#include "sensor_convert.h"
 #include "vl53l4cd_api.h"
 
 LOG_MODULE_REGISTER (sensor, LOG_LEVEL_INF);
+
+/* Minimum interval between ToF (re)initialization attempts when the sensor is
+ * absent or has faulted, to avoid hammering the I2C bus every loop pass. */
+#define TOF_RETRY_INTERVAL_MS 5000
 
 static const struct device* sht3xd_dev = DEVICE_DT_GET_ANY (sensirion_sht3xd);
 static const struct device* ina219_dev = DEVICE_DT_GET_ANY (ti_ina219);
 
 static struct vl53l4cd_dev tof_dev_inst = { 0 };
 static bool tof_initialized             = false;
+static int64_t next_tof_retry_ms        = 0;
 
 /* --- SHT3x Environmental Sensor --- */
 
@@ -73,12 +79,15 @@ int env_sensor_read (struct env_reading* reading) {
         return ret;
     }
 
-    /* Convert to integer + 1-decimal-place fraction */
-    reading->temp_c_int = temp.val1;
-    reading->temp_c_dec = (temp.val2 < 0 ? -temp.val2 : temp.val2) / 100000;
+    /* Convert to sign-aware integer + 1-decimal-place fraction */
+    struct sensor_tenths t = sensor_convert_tenths (temp.val1, temp.val2);
+    reading->temp_neg   = t.neg;
+    reading->temp_c_int = t.whole;
+    reading->temp_c_dec = t.frac10;
 
-    reading->hum_int = hum.val1;
-    reading->hum_dec = (hum.val2 < 0 ? -hum.val2 : hum.val2) / 100000;
+    struct sensor_tenths h = sensor_convert_tenths (hum.val1, hum.val2);
+    reading->hum_int = h.whole;
+    reading->hum_dec = h.frac10;
 
     reading->is_valid = true;
     return 0;
@@ -144,13 +153,13 @@ int power_sensor_read (struct power_reading* reading) {
     }
 
     /* Bus voltage: Volts to millivolts */
-    reading->bus_voltage_mv = (v_bus.val1 * 1000) + (v_bus.val2 / 1000);
+    reading->bus_voltage_mv = sensor_convert_milli (v_bus.val1, v_bus.val2);
 
     /* Current: Amperes to milliamps */
-    reading->current_ma = (i_bus.val1 * 1000) + (i_bus.val2 / 1000);
+    reading->current_ma = sensor_convert_milli (i_bus.val1, i_bus.val2);
 
     /* Power: Watts to milliwatts */
-    reading->power_mw = (p_bus.val1 * 1000) + (p_bus.val2 / 1000);
+    reading->power_mw = sensor_convert_milli (p_bus.val1, p_bus.val2);
 
     reading->is_valid = true;
     return 0;
@@ -215,9 +224,14 @@ int tof_sensor_read (struct distance_reading* reading) {
         return -EINVAL;
     }
 
-    reading->is_valid = false;
-
     if (!tof_initialized) {
+        int64_t now = k_uptime_get ();
+        if (now < next_tof_retry_ms) {
+            /* Backoff window still open; leave previous reading untouched */
+            return -ENODEV;
+        }
+        next_tof_retry_ms = now + TOF_RETRY_INTERVAL_MS;
+
         int ret = tof_sensor_init ();
         if (ret < 0) {
             return ret;
@@ -228,13 +242,18 @@ int tof_sensor_read (struct distance_reading* reading) {
     VL53L4CD_Error status = VL53L4CD_CheckForDataReady (&tof_dev_inst, &is_ready);
     if (status != VL53L4CD_ERROR_NONE) {
         LOG_DBG ("VL53L4CD CheckForDataReady err: %d", status);
-        tof_initialized = false;
+        tof_initialized   = false;
+        reading->is_valid = false;
         return -EIO;
     }
 
     if (!is_ready) {
+        /* No new measurement yet: keep the previous reading intact */
         return -EBUSY;
     }
+
+    /* A fresh sample is available: commit to overwriting the reading */
+    reading->is_valid = false;
 
     VL53L4CD_ResultsData_t results;
     status = VL53L4CD_GetResult (&tof_dev_inst, &results);

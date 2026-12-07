@@ -13,6 +13,7 @@
 #include <zephyr/logging/log.h>
 
 #include "font6x8.h"
+#include "sensor_convert.h"
 
 LOG_MODULE_REGISTER (ui, LOG_LEVEL_INF);
 
@@ -24,12 +25,6 @@ static uint16_t x_res;
 static uint16_t y_res;
 static int font_small_idx = -1;
 static int font_large_idx = -1;
-
-/* Helper to draw a filled box using inversion */
-static void
-draw_filled_box (const struct device* dev, int16_t x, int16_t y, int16_t w, int16_t h) {
-    cfb_invert_area (dev, x, y, w, h);
-}
 
 /* Scene 1: Welcome & Splash Screen */
 void ui_demo_splash (void) {
@@ -50,317 +45,25 @@ void ui_demo_splash (void) {
 
     if (font_small_idx >= 0) {
         cfb_framebuffer_set_font (display_dev, font_small_idx);
-        cfb_draw_text (display_dev, "ESP32-C3 OLED", 4, 26);
+        cfb_draw_text (display_dev, "La Bestia", 4, 26);
     }
 
     cfb_framebuffer_finalize (display_dev);
     k_sleep (K_MSEC (2500));
 }
 
-/* Scene 2: Expanding Nested Boxes & Frames */
-void ui_demo_boxes (void) {
-    LOG_INF ("[Scene 2] Boxes and Frames");
-
-    for (int step = 0; step < 8; step++) {
-        cfb_framebuffer_clear (display_dev, false);
-
-        int16_t margin         = step * 2;
-        struct cfb_position tl = { margin, margin };
-        struct cfb_position br = { x_res - 1 - margin, y_res - 1 - margin };
-        cfb_draw_rect (display_dev, &tl, &br);
-
-        /* Inner solid box */
-        if (step > 2) {
-            draw_filled_box (display_dev, (x_res / 2) - 6, (y_res / 2) - 4, 12, 8);
-        }
-
-        if (font_small_idx >= 0) {
-            cfb_framebuffer_set_font (display_dev, font_small_idx);
-            cfb_draw_text (display_dev, "FERNANDEZ", 12, 2);
-        }
-
-        cfb_framebuffer_finalize (display_dev);
-        k_sleep (K_MSEC (200));
-    }
-    k_sleep (K_MSEC (1000));
-}
-
-/* Scene 3: Concentric Circles */
-void ui_demo_circles (void) {
-    LOG_INF ("[Scene 3] Concentric Circles");
-
-    struct cfb_position center = { x_res / 2, y_res / 2 };
-
-    for (int max_r = 4; max_r <= 18; max_r += 3) {
-        cfb_framebuffer_clear (display_dev, false);
-
-        for (int r = 3; r <= max_r; r += 4) {
-            cfb_draw_circle (display_dev, &center, r);
-        }
-
-        if (font_small_idx >= 0) {
-            cfb_framebuffer_set_font (display_dev, font_small_idx);
-            cfb_draw_text (display_dev, "ROS", 16, 1);
-        }
-
-        cfb_framebuffer_finalize (display_dev);
-        k_sleep (K_MSEC (250));
-    }
-    k_sleep (K_MSEC (1200));
-}
-
-/* Scene 4: Fan & Grid Lines */
-void ui_demo_lines (void) {
-    LOG_INF ("[Scene 4] Fan Lines");
-
-    for (int i = 0; i <= x_res; i += 12) {
-        cfb_framebuffer_clear (display_dev, false);
-
-        struct cfb_position top    = { i, 0 };
-        struct cfb_position bot    = { x_res - i, y_res - 1 };
-        struct cfb_position origin = { 0, y_res - 1 };
-
-        cfb_draw_line (display_dev, &origin, &top);
-        cfb_draw_line (display_dev, &origin, &bot);
-
-        struct cfb_position corner_r = { x_res - 1, 0 };
-        cfb_draw_line (display_dev, &corner_r, &bot);
-
-        if (font_small_idx >= 0) {
-            cfb_framebuffer_set_font (display_dev, font_small_idx);
-            cfb_draw_text (display_dev, "LA", 38, 2);
-        }
-
-        cfb_framebuffer_finalize (display_dev);
-        k_sleep (K_MSEC (150));
-    }
-    k_sleep (K_MSEC (800));
-}
-
-/* Scene 5: Live Stats and Multi-line Text */
-void ui_demo_text_stats (void) {
-    LOG_INF ("[Scene 5] Text and System Stats");
-
-    if (font_small_idx < 0) {
-        return;
-    }
-
-    cfb_framebuffer_set_font (display_dev, font_small_idx);
-
-    for (int count = 0; count < 10; count++) {
-        cfb_framebuffer_clear (display_dev, false);
-
-        uint32_t uptime_sec = (uint32_t)(k_uptime_get () / 1000);
-
-        char buf[20];
-        cfb_draw_text (display_dev, "ESP32-C3", 2, 1);
-        cfb_draw_text (display_dev, "72x40 OLED", 2, 11);
-
-        snprintf (buf, sizeof (buf), "Uptime: %us", uptime_sec);
-        cfb_draw_text (display_dev, buf, 2, 21);
-
-        snprintf (buf, sizeof (buf), "Tick: %d", count);
-        cfb_draw_text (display_dev, buf, 2, 31);
-
-        /* Right decorative vertical bar */
-        struct cfb_position p1 = { x_res - 3, 0 };
-        struct cfb_position p2 = { x_res - 3, y_res - 1 };
-        cfb_draw_line (display_dev, &p1, &p2);
-
-        cfb_framebuffer_finalize (display_dev);
-        k_sleep (K_MSEC (300));
-    }
-}
-
-/* Scene 6: Inversion & Split Screen */
-void ui_demo_inversion (void) {
-    LOG_INF ("[Scene 6] Invert Modes");
-
-    cfb_framebuffer_clear (display_dev, false);
-
-    if (font_small_idx >= 0) {
-        cfb_framebuffer_set_font (display_dev, font_small_idx);
-        cfb_draw_text (display_dev, "LA", 18, 4);
-        cfb_draw_text (display_dev, "BESTIA", 24, 18);
-    }
-
-    /* Half-screen inverted block */
-    draw_filled_box (display_dev, 0, 28, x_res, 12);
-    cfb_framebuffer_finalize (display_dev);
-    k_sleep (K_MSEC (1000));
-
-    /* Invert entire display */
-    cfb_framebuffer_invert (display_dev);
-    cfb_framebuffer_finalize (display_dev);
-    k_sleep (K_MSEC (800));
-
-    /* Revert back */
-    cfb_framebuffer_invert (display_dev);
-    cfb_framebuffer_finalize (display_dev);
-    k_sleep (K_MSEC (400));
-}
-
-/* Scene 7: Real-time Bouncing Box Screensaver */
-void ui_demo_bouncing_box (void) {
-    LOG_INF ("[Scene 7] Bouncing Box Screensaver");
-
-    int16_t box_size = 8;
-    int16_t x = 4, y = 4;
-    int16_t dx = 2, dy = 1;
-
-    for (int frame = 0; frame < 60; frame++) {
-        cfb_framebuffer_clear (display_dev, false);
-
-        /* Draw bouncing filled box */
-        draw_filled_box (display_dev, x, y, box_size, box_size);
-
-        /* Draw screen border */
-        struct cfb_position tl = { 0, 0 };
-        struct cfb_position br = { x_res - 1, y_res - 1 };
-        cfb_draw_rect (display_dev, &tl, &br);
-
-        /* Update position */
-        x += dx;
-        y += dy;
-
-        if (x <= 1 || (x + box_size) >= (x_res - 1)) {
-            dx = -dx;
-        }
-        if (y <= 1 || (y + box_size) >= (y_res - 1)) {
-            dy = -dy;
-        }
-
-        cfb_framebuffer_finalize (display_dev);
-        k_sleep (K_MSEC (40)); /* ~25 fps */
-    }
-}
-
-void ui_run_demo_cycle (void) {
-    ui_demo_splash ();
-    ui_demo_boxes ();
-    ui_demo_circles ();
-    ui_demo_lines ();
-    ui_demo_inversion ();
-    ui_demo_bouncing_box ();
-    ui_demo_text_stats ();
-}
-
-void ui_show_distance (int32_t distance_mm, bool is_valid) {
-    cfb_framebuffer_clear (display_dev, false);
-
-    /* 1. Header (6x8 font): "DISTANCE" centered */
-    if (font_small_idx >= 0) {
-        cfb_framebuffer_set_font (display_dev, font_small_idx);
-        cfb_draw_text (display_dev, "DISTANCE", 12, 1);
-    }
-
-    /* Divider line below header */
-    struct cfb_position d1 = { 0, 10 };
-    struct cfb_position d2 = { x_res - 1, 10 };
-    cfb_draw_line (display_dev, &d1, &d2);
-
-    /* 2. Middle Value Readout */
-    char val_str[16];
-    if (is_valid) {
-        snprintf (val_str, sizeof (val_str), "%d mm", (int)distance_mm);
-    } else {
-        snprintf (val_str, sizeof (val_str), "--- mm");
-    }
-
-    if (font_large_idx >= 0) {
-        cfb_framebuffer_set_font (display_dev, font_large_idx);
-        int16_t len   = (int16_t)strlen (val_str);
-        int16_t x_pos = (x_res - len * 10) / 2;
-        if (x_pos < 0) {
-            x_pos = 0;
-        }
-        cfb_draw_text (display_dev, val_str, x_pos, 13);
-    } else if (font_small_idx >= 0) {
-        cfb_framebuffer_set_font (display_dev, font_small_idx);
-        cfb_draw_text (display_dev, val_str, 16, 15);
-    }
-
-    /* 3. Bottom Distance Gauge Bar (0 - 1000 mm scale) */
-    struct cfb_position g_tl = { 3, 31 };
-    struct cfb_position g_br = { x_res - 4, 38 };
-    cfb_draw_rect (display_dev, &g_tl, &g_br);
-
-    if (is_valid && distance_mm > 0) {
-        int32_t bar_w = (distance_mm * (x_res - 8)) / 1000;
-        if (bar_w > (x_res - 8)) {
-            bar_w = x_res - 8;
-        }
-        if (bar_w < 1) {
-            bar_w = 1;
-        }
-        draw_filled_box (display_dev, 4, 32, (int16_t)bar_w, 6);
-    }
-
-    cfb_framebuffer_finalize (display_dev);
-}
-
-void ui_show_env (int32_t temp_int, int32_t temp_dec, int32_t hum_int, int32_t hum_dec, bool is_valid) {
-    cfb_framebuffer_clear (display_dev, false);
-
-    /* 1. Header (6x8 font): "ENV SENSOR" centered at y = 1 */
-    if (font_small_idx >= 0) {
-        cfb_framebuffer_set_font (display_dev, font_small_idx);
-        cfb_draw_text (display_dev, "ENV SENSOR", 6, 1);
-    }
-
-    /* Divider line below header */
-    struct cfb_position d1 = { 0, 10 };
-    struct cfb_position d2 = { x_res - 1, 10 };
-    cfb_draw_line (display_dev, &d1, &d2);
-
-    /* 2. Middle Value Readouts */
-    char t_str[16];
-    char h_str[16];
-    if (is_valid) {
-        snprintf (t_str, sizeof (t_str), "T: %2d.%d C", (int)temp_int, (int)temp_dec);
-        snprintf (h_str, sizeof (h_str), "H: %2d.%d %%", (int)hum_int, (int)hum_dec);
-    } else {
-        snprintf (t_str, sizeof (t_str), "T: --.- C");
-        snprintf (h_str, sizeof (h_str), "H: --.- %%");
-    }
-
-    if (font_small_idx >= 0) {
-        cfb_framebuffer_set_font (display_dev, font_small_idx);
-        cfb_draw_text (display_dev, t_str, 6, 13);
-        cfb_draw_text (display_dev, h_str, 6, 22);
-    }
-
-    /* 3. Bottom Humidity Bar (0 - 100% scale) */
-    struct cfb_position g_tl = { 3, 32 };
-    struct cfb_position g_br = { x_res - 4, 38 };
-    cfb_draw_rect (display_dev, &g_tl, &g_br);
-
-    if (is_valid && hum_int > 0) {
-        int32_t max_bar_w = x_res - 8;
-        int32_t bar_w = (hum_int * max_bar_w) / 100;
-        if (bar_w > max_bar_w) {
-            bar_w = max_bar_w;
-        }
-        if (bar_w < 1) {
-            bar_w = 1;
-        }
-        draw_filled_box (display_dev, 4, 33, (int16_t)bar_w, 5);
-    }
-
-    cfb_framebuffer_finalize (display_dev);
-}
-
 void ui_show_dashboard (const struct env_reading* env, const struct power_reading* pwr, bool pump_on, int32_t distance_mm) {
     cfb_framebuffer_clear (display_dev, false);
 
-    /* Line 0 (y = 1): Environmental summary: " 24.8C 46% " (11 chars) */
+    /* Line 0 (y = 1): Environmental summary, e.g. "24.8C 46%" (sign-aware) */
     char env_str[16];
     if (env && env->is_valid) {
-        snprintf (env_str, sizeof (env_str), " %2d.%dC %2d%% ",
+        snprintf (env_str, sizeof (env_str), "%s%d.%dC %2d%%",
+                  env->temp_neg ? "-" : "",
                   (int)env->temp_c_int, (int)env->temp_c_dec,
                   (int)env->hum_int);
     } else {
-        snprintf (env_str, sizeof (env_str), " --.-C --%% ");
+        snprintf (env_str, sizeof (env_str), "--.-C --%%");
     }
 
     if (font_small_idx >= 0) {
@@ -373,34 +76,29 @@ void ui_show_dashboard (const struct env_reading* env, const struct power_readin
     struct cfb_position d2 = { x_res - 1, 10 };
     cfb_draw_line (display_dev, &d1, &d2);
 
-    /* Line 1 (y = 12): Voltage & Current merged: "4.42V   4mA" / "4.42V 1.50A" (11 chars) */
+    /* Line 1 (y = 12): Voltage & Current merged: "4.42V   4mA" / "4.42V 1.50A" */
     char pwr_str[32];
     if (pwr && pwr->is_valid) {
-        int v_volts = pwr->bus_voltage_mv / 1000;
-        int v_cents = (pwr->bus_voltage_mv % 1000) / 10;
-        if (v_cents < 0) {
-            v_cents = -v_cents;
-        }
+        struct sensor_cents v = sensor_split_milli (pwr->bus_voltage_mv);
 
         if (pwr->current_ma >= 1000 || pwr->current_ma <= -1000) {
-            int i_amps = pwr->current_ma / 1000;
-            int i_cents = (pwr->current_ma % 1000) / 10;
-            if (i_cents < 0) {
-                i_cents = -i_cents;
-            }
-            snprintf (pwr_str, sizeof (pwr_str), "%d.%02dV %d.%02dA", v_volts, v_cents, i_amps, i_cents);
+            struct sensor_cents i = sensor_split_milli (pwr->current_ma);
+            snprintf (pwr_str, sizeof (pwr_str), "%s%d.%02dV %s%d.%02dA",
+                      v.neg ? "-" : "", v.whole, v.cents,
+                      i.neg ? "-" : "", i.whole, i.cents);
         } else {
-            snprintf (pwr_str, sizeof (pwr_str), "%d.%02dV %3dmA", v_volts, v_cents, (int)pwr->current_ma);
+            snprintf (pwr_str, sizeof (pwr_str), "%s%d.%02dV %3dmA",
+                      v.neg ? "-" : "", v.whole, v.cents, (int)pwr->current_ma);
         }
     } else {
         snprintf (pwr_str, sizeof (pwr_str), "--.--V  ---mA");
     }
 
-    /* Line 2 (y = 21): Pump State: " PUMP:  OFF " / " PUMP:   ON " (11 chars) */
+    /* Line 2 (y = 21): Pump State: " PUMP:  OFF " / " PUMP:   ON " */
     char pump_str[16];
     snprintf (pump_str, sizeof (pump_str), pump_on ? " PUMP:   ON " : " PUMP:  OFF ");
 
-    /* Line 3 (y = 30): Distance: "DIST:  ---mm" / "DIST: %4dmm" (11 chars) */
+    /* Line 3 (y = 30): Distance: "DIST:  ---mm" / "DIST: %4dmm" */
     char dist_str[32];
     if (distance_mm >= 0) {
         snprintf (dist_str, sizeof (dist_str), "DIST: %4dmm", (int)distance_mm);
