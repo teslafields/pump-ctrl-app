@@ -4,6 +4,22 @@ A Zephyr RTOS application for the **01Space ESP32-C3 "0.42 OLED"** board that
 monitors a water tank and drives a 5 V pump through a MOSFET module, showing
 live readings on the onboard SSD1306 OLED and over the serial console.
 
+## Diagram
+
+```
+            .───────────────────.
+           /                     \
+   .──────┴──.                    \
+   | ToF  in |                 .───┴─┐
+   |       v |                 |  P  |=== (out)
+   | 2L tank |                 |     |=== (in) ──.
+   |         |                 '─────'            \
+   |_________|                                 .───┴────────.
+                                               | Water src  |
+                                               |   [===]    |
+                                               |____________|
+```
+
 ## Hardware
 
 | Device | Bus / Pin | Address | Role |
